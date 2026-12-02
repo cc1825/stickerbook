@@ -354,8 +354,10 @@ nav button[aria-current="page"] { background: var(--sky); color: var(--sky-press
 <div class="veil" id="modal" hidden></div>
 
 <script>
-/* ---------- 기본 시간표 [시간, 이름, 종류] 종류: s 공부, c 수업 ---------- */
-const DEF = {
+/* ---------- 기본 시간표: 비어 있어요. 요일별 할 일은 설정 탭에서 직접 추가해요. ---------- */
+const DEF = { 1: [], 2: [], 3: [], 4: [], 5: [] };
+/* v13 전까지 기본값으로 들어 있던 시간표. 손대지 않은 기기만 비우려고 남겨 둬요. */
+const LEGACY_DEF = {
   1: [['4:00','국어','s'],['4:30','수학 공부','s'],['5:00','한어 (중국어 수업)','c'],['5:30','John 라이팅','c'],['7:00','숙제','s'],['7:30','1장 탭 숙제','s'],['8:00','중국어 읽기','s']],
   2: [['4:00','국어','s'],['4:30','Chris 히스토리','c'],['5:30','수학','s'],['7:00','John 라이팅 (8시까지)','c']],
   3: [['4:00','국어 (2장 풀기)','s'],['4:30','수학','s'],['5:00','1장 탭 숙제','s'],['5:30','독서','s'],['7:00','숙제','s'],['7:30','Teryka 빌딩 보카','c'],['8:00','중국어 읽기','s']],
@@ -363,11 +365,10 @@ const DEF = {
   5: [['4:00','국어','s'],['5:00','중국어 읽기','s'],['5:30','수학','s'],['7:00','숙제','s'],['7:30','1장 탭 숙제','s'],['8:00','중국어 읽기','s'],['9:00','프랑스어','c']]
 };
 const DAYN = ['일','월','화','수','목','금','토'];
-function defaultSched() {
-  const o = {};
-  for (const d in DEF) o[d] = DEF[d].map((r, i) => ({ id: 'd' + d + '-' + i, t: r[0], n: r[1], k: r[2] }));
-  return o;
-}
+const buildSched = def => { const o = {}; for (const d in def) o[d] = def[d].map((r, i) => ({ id: 'd' + d + '-' + i, t: r[0], n: r[1], k: r[2] })); return o; };
+function defaultSched() { return buildSched(DEF); }
+/* 시간표가 같은지 견주는 서명 — 시간·오전오후·이름·종류·휴강만 봐요 */
+const schedSig = s => JSON.stringify([1,2,3,4,5].map(d => (Array.isArray(s[d]) ? s[d] : []).map(t => [t.t, t.ap || '', t.n, t.k || 's', t.off || ''])));
 
 /* ---------- 포켓몬 ---------- */
 const LINES = {
@@ -406,6 +407,11 @@ let S = load('pkq_state', null) || { partner: '이브이', done: {}, rewarded: {
 let SCHED = load('pkq_sched', null);
 function okSched(s) { return s && [1,2,3,4,5].every(d => Array.isArray(s[d])); }
 if (!okSched(SCHED)) SCHED = defaultSched();
+/* v13: 초기 시간표를 비웠어요. 예전 기본값을 손대지 않고 그대로 쓰던 기기만 비우고,
+   그 원본은 'pkq_sched_v12'에 남겨 둬요. 직접 고치거나 백업에서 불러온 시간표는 그대로 둡니다. */
+else if (schedSig(SCHED) === schedSig(buildSched(LEGACY_DEF))) {
+  save('pkq_sched_v12', SCHED); save('pkq_sched', defaultSched()); SCHED = defaultSched();
+}
 // 예전 기록(번호로 저장)을 새 방식(id)으로 바꾸기
 for (const k in S.done) S.done[k] = S.done[k].map(v => typeof v === 'number' ? 'd' + new Date(k + 'T00:00:00').getDay() + '-' + v : v);
 const persist = () => save('pkq_state', S);
@@ -574,7 +580,8 @@ function viewToday() {
       <span class="box">★</span></button>`;
   }).join('') : `<div class="cloud note" style="grid-column:1/-1"><div class="big">🌤️</div><h2>이 날은 할 일이 없어요</h2><p class="sub">설정 탭에서 할 일을 추가할 수 있어요.</p></div>`;
   let msg;
-  if (dayOff(selDay)) msg = '이 날은 수업이 모두 휴강이에요. 푹 쉬어요!';
+  if (total === 0) msg = '아직 할 일이 없어요. 설정 탭에서 추가할 수 있어요.';
+  else if (dayOff(selDay)) msg = '이 날은 수업이 모두 휴강이에요. 푹 쉬어요!';
   else if (isToday) msg = S.rewarded[key] ? '오늘 스티커를 받았어요! 남은 건 천천히 해도 돼요.' : '하나 끝낼 때마다 +10 EXP! 전부 하면 스티커 1장.';
   else if (key < TODAY) msg = '지난 기록이에요. ' + (S.rewarded[key] ? '이 날은 스티커를 받았어요 ⭐' : '오늘부터 다시 하면 돼요!');
   else msg = '아직 오지 않은 날이에요. 그날 되면 체크할 수 있어요.';
@@ -664,7 +671,7 @@ function viewSet() {
       ${rows}
       <div class="row" style="margin-top:12px">
         <button class="btn" data-add="1">+ 할 일 추가</button>
-        ${ask('sched', '처음 시간표로 되돌리기')}
+        ${ask('sched', '시간표 모두 지우기')}
       </div>
     </div>
     <div class="cloud">
